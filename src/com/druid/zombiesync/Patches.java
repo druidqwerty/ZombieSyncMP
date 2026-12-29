@@ -42,6 +42,12 @@ public class Patches {
         public static void enter(@Patch.This IsoPlayer self) {
             Players.beforePostUpdate(self);
         }
+
+        /** Exit, after the game resolved walls: where it left the copy we placed is "where it stands" until we move it. */
+        @Patch.OnExit
+        public static void exit(@Patch.This IsoPlayer self) {
+            Players.afterPostUpdate(self);
+        }
     }
 
     /** Once per frame on a multiplayer client. */
@@ -91,6 +97,12 @@ public class Patches {
         @Patch.OnEnter
         public static void enter(@Patch.This IsoZombie self) {
             Engine.beforePostUpdate(self);
+        }
+
+        /** Exit, after the game resolved walls: where it left the zombie we placed is "where it stands" until we move it. */
+        @Patch.OnExit
+        public static void exit(@Patch.This IsoZombie self) {
+            Engine.afterPostUpdate(self);
         }
     }
 

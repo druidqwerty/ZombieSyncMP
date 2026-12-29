@@ -67,7 +67,7 @@ public final class Players {
     private static int stampedSent;
 
     // stats
-    private static int undoneTeleports, unstuck, placed, yields;
+    private static int undoneTeleports, unstuck, placed, yields, floorFixed;
 
     private Players() {
     }
@@ -296,14 +296,24 @@ public final class Players {
             // only a stream from an owner with the mod: stamped, and dense enough to draw from (vanilla's own
             // stream is a packet per tile, its copy is better left to vanilla)
             double gap = tr.sendGap();
-            boolean stream = wall - tr.stampedMs < (long) Config.idleTimeoutMs && !(gap > 150.0);
-            if (!stream || !drivable(p) || (int) Math.floor(p.getZ()) != tr.floor) {
-                tr.driving = false;
-                if (!tr.yielding) {
-                    tr.yielding = true;
-                    yields++;
-                }
+            boolean stream = wall - tr.stampedMs < (long) Config.idleTimeoutMs && !(gap > Config.sendGapMs);
+            if (!stream || !drivable(p)) {
+                yieldToGame(tr);
+                tr.floorWrongSince = 0L;
                 return;
+            }
+            // Stairs are the game's to walk (it moves the copy's z), so a copy on another floor than the owner's is
+            // left to it for a while. One that stays there is the "he is upstairs, his copy runs into the wall
+            // downstairs" case: after FloorFixMs it is put on its pose, on the owner's floor.
+            boolean wrongFloor = (int) Math.floor(p.getZ()) != tr.floor;
+            if (wrongFloor) {
+                if (tr.floorWrongSince == 0L) tr.floorWrongSince = wall;
+                if (Config.floorFixMs <= 0.0 || wall - tr.floorWrongSince < (long) Config.floorFixMs) {
+                    yieldToGame(tr);
+                    return;
+                }
+            } else {
+                tr.floorWrongSince = 0L;
             }
             if (tr.yielding) {
                 tr.yielding = false;
@@ -313,19 +323,36 @@ public final class Players {
             float lastX = tr.outX, lastY = tr.outY;
             if (tr.get(Engine.now()) != Track.OK) {
                 tr.driving = false;
+                tr.hasPlaced = false;
+                return;
+            }
+            if (wrongFloor) {
+                // one clean jump: x, y and the owner's floor, so the square follows
+                placeOn(p, tr.outX, tr.outY, tr.floor);
+                tr.floorWrongSince = 0L;
+                tr.blockedSince = 0L;
+                floorFixed++;
+                p.setNextX(tr.outX);
+                p.setNextY(tr.outY);
+                tr.driving = true;
                 return;
             }
             float px = p.getX(), py = p.getY();
-            if (drove && Math.hypot(px - lastX, py - lastY) > 0.5 && Math.hypot(tr.outX - lastX, tr.outY - lastY) < 0.5) {
-                // since we put it there last frame something jumped it away that the owner's path does not explain:
-                // vanilla teleports the copy to the last packet when its own path finding fails or the copy seems stuck
+            float undoJump = (float) Config.undoJumpTiles;
+            boolean poseStill = Math.hypot(tr.outX - lastX, tr.outY - lastY) < undoJump;
+            boolean farther = Math.hypot(px - tr.outX, py - tr.outY) > Math.hypot(lastX - tr.outX, lastY - tr.outY);
+            if (drove && poseStill && Math.hypot(px - lastX, py - lastY) > undoJump && farther) {
+                // since we put it there last frame something jumped it away that the owner's path does not explain, and
+                // away from where it belongs: undo it. A jump that brought it closer to its pose is the game's own
+                // unstick (its path finding failed and it teleported the copy to the last packet): that one is kept,
+                // it is exactly what a copy pressed into a wall needs
                 place(p, lastX, lastY);
                 px = lastX;
                 py = lastY;
                 undoneTeleports++;
             }
             float err = (float) Math.hypot(px - tr.outX, py - tr.outY);
-            if (err > Config.snapDistance || (tr.jumped && err > 1.0f)) {
+            if (err > Config.snapDistance || (tr.jumped && err > Config.jumpErrorTiles)) {
                 // a teleport, a gap with no data, or vanilla had it somewhere else entirely: postupdate would drag it
                 // there a tile per frame
                 place(p, tr.outX, tr.outY);
@@ -341,6 +368,35 @@ public final class Players {
         } catch (Throwable t) {
             fail("IsoPlayer.postupdate", t);
         }
+    }
+
+    private static void yieldToGame(Track tr) {
+        tr.driving = false;
+        tr.hasPlaced = false;
+        if (!tr.yielding) {
+            tr.yielding = true;
+            yields++;
+        }
+    }
+
+    /** IsoPlayer.postupdate exit: the game has resolved walls; remember where it left the copy we placed this frame. */
+    public static void afterPostUpdate(IsoPlayer p) {
+        if (p == null || tracks.isEmpty()) return;
+        try {
+            Track tr = tracks.get(p);
+            if (tr == null || !tr.driving) return;
+            tr.placedX = p.getX();
+            tr.placedY = p.getY();
+            tr.hasPlaced = true;
+        } catch (Throwable t) {
+            fail("IsoPlayer.postupdate exit", t);
+        }
+    }
+
+    private static void placeOn(IsoPlayer p, float x, float y, int z) {
+        place(p, x, y);
+        p.setZ(z);
+        p.setCurrentSquareFromPosition();
     }
 
     private static void place(IsoPlayer p, float x, float y) {
@@ -457,14 +513,15 @@ public final class Players {
             Engine.log(String.format(Locale.ROOT,
                     "players: %d, %d updates (%.0f%% stamped), age %.0f ms, delay avg %.0f ms, frames %d (interp %.1f%%, predict %.1f%%, "
                             + "hold %.1f%%), corrections %d (max %.2f), snaps %d, local animations %d, vanilla teleports undone %d, "
-                            + "unstuck %d, placed %d",
+                            + "unstuck %d, placed %d, floors fixed %d",
                     n, samples, samples > 0 ? 100.0 * stamped / samples : 0.0, ageCount > 0 ? sumAge / ageCount : Double.NaN,
                     sumDelay / f, frames, 100.0 * interp / f, 100.0 * extrap / f, 100.0 * hold / f, corr, maxCorr, snap, yields,
-                    undoneTeleports, unstuck, placed));
+                    undoneTeleports, unstuck, placed, floorFixed));
         }
         yields = 0;
         undoneTeleports = 0;
         unstuck = 0;
         placed = 0;
+        floorFixed = 0;
     }
 }

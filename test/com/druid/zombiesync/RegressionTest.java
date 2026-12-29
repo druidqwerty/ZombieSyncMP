@@ -40,7 +40,8 @@ public final class RegressionTest {
                 NetworkVariables.ZombieState.Thump,
                 NetworkVariables.ZombieState.WalkToward,
                 NetworkVariables.ZombieState.Lunge,
-                NetworkVariables.ZombieState.Attack
+                NetworkVariables.ZombieState.Attack,
+                NetworkVariables.ZombieState.OnGround // knocked over and lying still: driven (Engine.drivesPose gates it on realState)
         );
         check(Engine.isDrivableRealState(null), "null realState allowed");
         for (NetworkVariables.ZombieState st : NetworkVariables.ZombieState.values()) {
@@ -49,9 +50,8 @@ public final class RegressionTest {
             check(got == want, "isDrivableRealState(" + st + ") expected " + want + " got " + got);
         }
 
-        // Explicit spot checks for lying/dead/fakedead/hit/stagger/climb states
+        // Explicit spot checks for fakedead/hit/stagger/climb/eat/sit states: still left to vanilla
         for (NetworkVariables.ZombieState blocked : new NetworkVariables.ZombieState[]{
-                NetworkVariables.ZombieState.OnGround,
                 NetworkVariables.ZombieState.FallDown,
                 NetworkVariables.ZombieState.FakeDead,
                 NetworkVariables.ZombieState.FakeDeadAttack,
