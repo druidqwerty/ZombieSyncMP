@@ -71,3 +71,93 @@ option ZombieSyncMP.FixEating
     page = ZombieSyncMP,
     translation = ZombieSyncMP_FixEating,
 }
+
+option ZombieSyncMP.SnapDistance
+{
+    type = double,
+    default = 4.0,
+    min = 1.0,
+    max = 20.0,
+    page = ZombieSyncMP,
+    translation = ZombieSyncMP_SnapDistance,
+}
+
+option ZombieSyncMP.ResyncDistance
+{
+    type = double,
+    default = 0.5,
+    min = 0.1,
+    max = 5.0,
+    page = ZombieSyncMP,
+    translation = ZombieSyncMP_ResyncDistance,
+}
+
+option ZombieSyncMP.StuckDistance
+{
+    type = double,
+    default = 0.35,
+    min = 0.05,
+    max = 5.0,
+    page = ZombieSyncMP,
+    translation = ZombieSyncMP_StuckDistance,
+}
+
+option ZombieSyncMP.ResyncDelayMs
+{
+    type = integer,
+    default = 600,
+    min = 100,
+    max = 5000,
+    page = ZombieSyncMP,
+    translation = ZombieSyncMP_ResyncDelayMs,
+}
+
+option ZombieSyncMP.StillRadius
+{
+    type = double,
+    default = 0.2,
+    min = 0.05,
+    max = 1.0,
+    page = ZombieSyncMP,
+    translation = ZombieSyncMP_StillRadius,
+}
+
+option ZombieSyncMP.UndoJumpTiles
+{
+    type = double,
+    default = 0.5,
+    min = 0.1,
+    max = 5.0,
+    page = ZombieSyncMP,
+    translation = ZombieSyncMP_UndoJumpTiles,
+}
+
+option ZombieSyncMP.JumpErrorTiles
+{
+    type = double,
+    default = 1.0,
+    min = 0.1,
+    max = 5.0,
+    page = ZombieSyncMP,
+    translation = ZombieSyncMP_JumpErrorTiles,
+}
+
+option ZombieSyncMP.SendGapMs
+{
+    type = integer,
+    default = 150,
+    min = 50,
+    max = 1000,
+    page = ZombieSyncMP,
+    translation = ZombieSyncMP_SendGapMs,
+}
+
+option ZombieSyncMP.FloorFixMs
+{
+    type = integer,
+    default = 1000,
+    min = 0,
+    max = 10000,
+    page = ZombieSyncMP,
+    translation = ZombieSyncMP_FloorFixMs,
+}

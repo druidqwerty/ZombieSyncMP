@@ -19,6 +19,7 @@ import zombie.ai.states.WalkTowardNetworkState;
 import zombie.ai.states.WalkTowardState;
 import zombie.ai.states.ZombieFaceTargetState;
 import zombie.ai.states.ZombieIdleState;
+import zombie.ai.states.ZombieOnGroundState;
 import zombie.ai.states.ZombieTurnAlerted;
 import zombie.characters.IsoZombie;
 import zombie.characters.NetworkZombieAI;
@@ -376,17 +377,23 @@ public final class Engine {
             case WalkToward:
             case Lunge:
             case Attack:
+            case OnGround: // knocked over and lying still: a pose like any other (falling, getting up and staggering still yield)
                 return true;
             default:
                 return false;
         }
     }
 
-    /** States in which a remote zombie only walks, turns, stands or attacks: its pose comes from the buffer. */
+    /**
+     * States in which a remote zombie only walks, turns, stands, attacks or lies still: its pose comes from the buffer.
+     * A knocked-over copy is driven while the owner's zombie lies still too (realState OnGround), so it stays where the
+     * owner has it instead of vanilla walking it toward the owner's target; fake-dead, sitting and eating copies are left
+     * to vanilla as before.
+     */
     static boolean drivesPose(IsoZombie z, Track tr) {
-        if (!z.isRemoteZombie() || z.isDead() || z.getHealth() <= 0f || z.isOnFloor() || z.isRagdoll()
+        if (!z.isRemoteZombie() || z.isDead() || z.getHealth() <= 0f || z.isRagdoll()
                 || z.isBeingGrappled() || z.isReanimatedForGrappleOnly() || z.getVehicle() != null
-                || z.isFakeDead() || z.isKnockedDown() || z.isSitAgainstWall()) {
+                || z.isFakeDead() || z.isSitAgainstWall()) {
             return false;
         }
         if (tr != null && (tr.ownerDead || !tr.ownerStateOk)) {
@@ -396,6 +403,11 @@ public final class Engine {
             return false;
         }
         State st = z.getCurrentState();
+        if (st == ZombieOnGroundState.instance()) {
+            // lying here: only while the owner's zombie lies still as well; a trip our own game rolled while the owner's
+            // zombie runs on is a local animation, and the owner getting up, falling or staggering shows through realState
+            return z.realState == NetworkVariables.ZombieState.OnGround;
+        }
         return st == WalkTowardNetworkState.instance() || st == ZombieIdleState.instance() || st == LungeNetworkState.instance()
                 || st == AttackNetworkState.instance() || st == PathFindState.instance() || st == ZombieFaceTargetState.instance()
                 || st == ZombieTurnAlerted.instance() || st == ThumpState.instance() || st == WalkTowardState.instance()
@@ -424,6 +436,8 @@ public final class Engine {
                 // a local animation moves it (hit reaction, climbing, falling, getting up, eating), or it is
                 // on another floor than the owner's (stairs, vanilla will move it): keep buffering and blend
                 // back in from wherever it ends up
+                tr.driving = false;
+                tr.hasPlaced = false;
                 if (!tr.yielding) {
                     tr.yielding = true;
                     yields++;
@@ -435,10 +449,14 @@ public final class Engine {
                 tr.blendFrom(z.getX(), z.getY(), z.getDirectionAngleRadians());
             }
             followAttackEnd(z);
-            if (tr.get(now()) != Track.OK) return;
+            if (tr.get(now()) != Track.OK) {
+                tr.driving = false;
+                tr.hasPlaced = false;
+                return;
+            }
             float zx = z.getX(), zy = z.getY();
             float err = (float) Math.hypot(zx - tr.outX, zy - tr.outY);
-            if (err > Config.snapDistance || (tr.jumped && err > 1.0f)) {
+            if (err > Config.snapDistance || (tr.jumped && err > Config.jumpErrorTiles)) {
                 // the buffer jumped (a real teleport, or a stall too long to ride out): postupdate moves a character
                 // at most a tile per frame, so it would drag the zombie there over several frames, through whatever
                 // is in the way; one clean jump instead
@@ -476,13 +494,32 @@ public final class Engine {
         z.setCurrentSquareFromPosition();
     }
 
+    /** IsoZombie.postupdate exit: the game has resolved walls; remember where it left the zombie we placed this frame. */
+    public static void afterPostUpdate(IsoZombie z) {
+        if (z == null || tracks.isEmpty()) return;
+        try {
+            Track tr = tracks.get(z);
+            if (tr == null || !tr.driving) return;
+            tr.placedX = z.getX();
+            tr.placedY = z.getY();
+            tr.hasPlaced = true;
+        } catch (Throwable t) {
+            fail("IsoZombie.postupdate exit", t);
+        }
+    }
+
     /**
      * Held back from its pose for blockedMs: far behind it, or not moving at all while clearly off it (pressed into
      * a wall corner the owner's character stands on the other side of; characters in a crowd keep shuffling, so they
-     * don't count). Called once per driven frame with where the character stands and how far that is from the pose.
+     * don't count). "Not moved" is judged against where the game left the character after the frame we placed it, not
+     * against the previous frame: the game's own mover walks a remote character toward its own target every frame before
+     * we put it back, so frame to frame it is never still. Called once per driven frame with where the character stands
+     * and how far that is from the pose.
      */
     static boolean heldOffPose(Track tr, float x, float y, float err, long wall) {
-        boolean still = Math.abs(x - tr.prevX) < 0.002f && Math.abs(y - tr.prevY) < 0.002f;
+        boolean still = tr.hasPlaced
+                ? Math.hypot(x - tr.placedX, y - tr.placedY) < Config.stillRadius
+                : Math.abs(x - tr.prevX) < 0.002f && Math.abs(y - tr.prevY) < 0.002f;
         tr.prevX = x;
         tr.prevY = y;
         if (err > Config.blockedDistance || (still && err > Config.stuckDistance)) {

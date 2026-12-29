@@ -42,9 +42,18 @@ final class Config {
     static volatile double correctionTimeMs = 180.0;
     static volatile double jumpThreshold = 0.03;   // tiles; smaller differences are treated as motion
     static volatile double snapDistance = 4.0;     // tiles; larger errors snap instead of blending
-    static volatile double blockedDistance = 1.0;  // tiles behind its pose (a fence, a wall in the way) ...
-    static volatile double stuckDistance = 0.35;   // ... or this far off it without moving at all ...
+
+    // re-syncing a character that is not where the buffer wants it (a fence, a wall in the way, vanilla's copy
+    // on the wrong side of a door). These are the host's sandbox options (page ZombieSync MP), see Players/Engine.
+    static volatile double blockedDistance = 0.5;  // tiles behind its pose ...
+    static volatile double stuckDistance = 0.35;   // ... or this far off it without having moved ...
     static volatile double blockedMs = 600.0;      // ... for this long: put it on its pose
+    static volatile double stillRadius = 0.2;      // tiles; "not moved" = still this close to where we placed it last frame
+    static volatile double undoJumpTiles = 0.5;    // tiles; vanilla jumped the copy this far in one frame and away from its pose: undo it
+    static volatile double jumpErrorTiles = 1.0;   // tiles; after a jump in the buffer this far off: place it, don't drag it
+    static volatile double sendGapMs = 150.0;      // ms; the owner's updates further apart than this are too sparse to drive a player from
+    static volatile double floorFixMs = 1000.0;    // ms; a player this long on another floor than the owner's: put it on its pose (0 = off)
+
     static volatile double maxSpeed = 12.0;        // tiles/s; faster sample-to-sample moves are teleports
     static volatile double hermiteMaxDeviation = 0.35;
 
@@ -83,7 +92,10 @@ final class Config {
         return "enabled=" + enabled + " sendBoost=" + sendBoost + " fixEating=" + fixEating + " followAttacks=" + followAttacks
                 + " syncPlayers=" + syncPlayers + " sendIntervalMs=" + sendIntervalMs
                 + " sendBudgetKBps=" + sendBudgetKBps + " mode=" + mode + " minDelayMs=" + minDelayMs + " maxDelayMs=" + maxDelayMs
-                + " maxExtrapolationMs=" + maxExtrapolationMs + " idleTimeoutMs=" + idleTimeoutMs + " correctionTimeMs=" + correctionTimeMs;
+                + " maxExtrapolationMs=" + maxExtrapolationMs + " idleTimeoutMs=" + idleTimeoutMs + " correctionTimeMs=" + correctionTimeMs
+                + " resync: snapDistance=" + snapDistance + " blockedDistance=" + blockedDistance + " stuckDistance=" + stuckDistance
+                + " blockedMs=" + blockedMs + " stillRadius=" + stillRadius + " undoJumpTiles=" + undoJumpTiles
+                + " jumpErrorTiles=" + jumpErrorTiles + " sendGapMs=" + sendGapMs + " floorFixMs=" + floorFixMs;
     }
 
     static boolean set(String key, String value) {
@@ -112,6 +124,14 @@ final class Config {
                 case "idleTimeoutMs": idleTimeoutMs = clampD(Double.parseDouble(v), 300, 10000); return true;
                 case "correctionTimeMs": correctionTimeMs = clampD(Double.parseDouble(v), 10, 1000); return true;
                 case "snapDistance": snapDistance = clampD(Double.parseDouble(v), 1, 50); return true;
+                case "blockedDistance": blockedDistance = clampD(Double.parseDouble(v), 0.05, 10); return true;
+                case "stuckDistance": stuckDistance = clampD(Double.parseDouble(v), 0.02, 5); return true;
+                case "blockedMs": blockedMs = clampD(Double.parseDouble(v), 50, 10000); return true;
+                case "stillRadius": stillRadius = clampD(Double.parseDouble(v), 0.01, 2); return true;
+                case "undoJumpTiles": undoJumpTiles = clampD(Double.parseDouble(v), 0.05, 10); return true;
+                case "jumpErrorTiles": jumpErrorTiles = clampD(Double.parseDouble(v), 0.05, 10); return true;
+                case "sendGapMs": sendGapMs = clampD(Double.parseDouble(v), 20, 2000); return true;
+                case "floorFixMs": floorFixMs = clampD(Double.parseDouble(v), 0, 30000); return true;
                 case "logStats": logStats = Boolean.parseBoolean(v); return true;
                 case "profile": profile = Boolean.parseBoolean(v); return true;
                 case "statsIntervalSec": statsIntervalSec = clampI(Integer.parseInt(v), 5, 600); return true;
@@ -124,7 +144,8 @@ final class Config {
 
     private static final String[] KEYS = {
         "enabled", "sendBoost", "fixEating", "followAttacks", "syncPlayers", "sendIntervalMs", "sendBudgetKBps", "mode", "minDelayMs", "maxDelayMs",
-        "initialDelayMs", "maxExtrapolationMs", "starveMs", "starveSlowdown", "idleTimeoutMs", "correctionTimeMs", "snapDistance", "logStats", "statsIntervalSec", "profile"
+        "initialDelayMs", "maxExtrapolationMs", "starveMs", "starveSlowdown", "idleTimeoutMs", "correctionTimeMs", "snapDistance", "logStats", "statsIntervalSec", "profile",
+        "blockedDistance", "stuckDistance", "blockedMs", "stillRadius", "undoJumpTiles", "jumpErrorTiles", "sendGapMs", "floorFixMs"
     };
 
     private static final java.util.Map<String, String> startup = new java.util.HashMap<>();
@@ -154,6 +175,14 @@ final class Config {
             case "idleTimeoutMs": return String.valueOf(idleTimeoutMs);
             case "correctionTimeMs": return String.valueOf(correctionTimeMs);
             case "snapDistance": return String.valueOf(snapDistance);
+            case "blockedDistance": return String.valueOf(blockedDistance);
+            case "stuckDistance": return String.valueOf(stuckDistance);
+            case "blockedMs": return String.valueOf(blockedMs);
+            case "stillRadius": return String.valueOf(stillRadius);
+            case "undoJumpTiles": return String.valueOf(undoJumpTiles);
+            case "jumpErrorTiles": return String.valueOf(jumpErrorTiles);
+            case "sendGapMs": return String.valueOf(sendGapMs);
+            case "floorFixMs": return String.valueOf(floorFixMs);
             case "logStats": return String.valueOf(logStats);
             case "profile": return String.valueOf(profile);
             case "statsIntervalSec": return String.valueOf(statsIntervalSec);
@@ -213,9 +242,10 @@ final class Config {
         StringBuilder sb = new StringBuilder();
         sb.append("# ZombieSync MP settings. Delete this file to restore defaults. Read once, when the game starts.\n");
         sb.append("# Normally nothing here needs editing: on a server, enabled, mode, sendIntervalMs, sendBudgetKBps, maxDelayMs\n");
-        sb.append("# (= StallBufferMs), syncPlayers, followAttacks and fixEating come from the host's sandbox options (page\n");
-        sb.append("# ZombieSync MP, an admin can change them in a running game) and win over this file; logStats and statsIntervalSec\n");
-        sb.append("# are in the game's Options > Mods and win over this file. The rest is for tuning.\n");
+        sb.append("# (= StallBufferMs), syncPlayers, followAttacks, fixEating and the re-sync values (snapDistance, blockedDistance,\n");
+        sb.append("# stuckDistance, blockedMs, stillRadius, undoJumpTiles, jumpErrorTiles, sendGapMs, floorFixMs) come from the host's sandbox\n");
+        sb.append("# options (page ZombieSync MP, an admin can change them in a running game) and win over this file; logStats and\n");
+        sb.append("# statsIntervalSec are in the game's Options > Mods and win over this file. The rest is for tuning.\n");
         sb.append("# mode: balanced (default: zombies ~0.2 s behind), smooth (30-50 ms more), realtime (lowest delay, more prediction)\n");
         sb.append("# maxDelayMs: no packets (lag spike, server hitch) -> zombies slow down instead of freezing, up to this much delay\n");
         sb.append("configVersion=2\n");

@@ -52,8 +52,8 @@ public final class SimTest {
     }
 
     static final class Result {
-        double errMean, errP95, lagMs, pops, maxStep, maxJump;
-        int frames, snaps, teleports, back, frozen, jumps, longStalls;
+        double errMean, errP95, lagMs, pops, maxStep, maxJump, delayMs;
+        int frames, snaps, teleports, back, frozen, jumps, longStalls, interp, extrap, hold;
     }
 
     /** The server relays a packet to the observer: loss, latency, jitter, and network stalls on the way. */
@@ -235,6 +235,10 @@ public final class SimTest {
         r.frames = frames;
         r.snaps = tr.stSnap;
         r.teleports = tr.stTeleport;
+        r.interp = tr.stInterp;
+        r.extrap = tr.stExtrap;
+        r.hold = tr.stHold;
+        r.delayMs = tr.delay;
         System.out.printf("%-40s err %.3f p95 %.3f lag %4.0f pops %3d step %.3f jump %.3f back %3d frozen %4d delay %4.0f tele %d snap %d late %d gap %d stale %d jumps %d/%d long stalls%n",
                 label, r.errMean, r.errP95, r.lagMs, pops, maxStep, maxJump, back, frozen, tr.delay, tr.stTeleport, tr.stSnap,
                 tr.stLate, tr.stGapSnap, tr.stStale, jumps, longStalls);
