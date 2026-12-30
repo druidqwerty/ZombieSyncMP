@@ -11,7 +11,7 @@ option ZombieSyncMP.Enabled
 option ZombieSyncMP.Mode
 {
     type = enum,
-    numValues = 3,
+    numValues = 4,
     default = 1,
     page = ZombieSyncMP,
     translation = ZombieSyncMP_Mode,
@@ -26,6 +26,16 @@ option ZombieSyncMP.SendIntervalMs
     max = 200,
     page = ZombieSyncMP,
     translation = ZombieSyncMP_SendIntervalMs,
+}
+
+option ZombieSyncMP.PlayerSendIntervalMs
+{
+    type = integer,
+    default = 100,
+    min = 20,
+    max = 200,
+    page = ZombieSyncMP,
+    translation = ZombieSyncMP_PlayerSendIntervalMs,
 }
 
 option ZombieSyncMP.SendBudgetKBps

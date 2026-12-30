@@ -37,7 +37,7 @@ import zombie.network.packets.character.PlayerPacket;
  * turns or moves faster than its copy's animation, and only slowly catches up. The zombies, drawn about
  * 0.15-0.2 s behind the owner, then reach and bite the player where it really is, ahead of its copy.
  *
- * Here the owner sends its position 10 times a second while another player is near, with the send time in
+ * Here the owner sends its position every PlayerSendIntervalMs (10 times a second by default) while another player is near, with the send time in
  * the facing angle like a zombie packet, and the copy follows the real path through the same snapshot buffer
  * as a zombie. A player and the remote zombies chasing it share one delay (the longest of theirs), so they are
  * drawn at the same moment of the past and a bite lands on the player as drawn.
@@ -45,9 +45,16 @@ import zombie.network.packets.character.PlayerPacket;
  * sitting, vehicles and the like stay with vanilla, and the buffer blends back in afterwards.
  */
 public final class Players {
-    static final long SEND_MS = 100L; // our position updates while another player is near (vanilla: one per tile, 2-5/s)
+    // our position updates while another player is near (vanilla: one per tile, 2-5/s): the host's sandbox option
+    // PlayerSendIntervalMs. The zombies chasing a player share the player's delay, so this sets theirs as well.
+    private static final long SEND_MS_DEFAULT = 100L;
 
     private static final Map<IsoPlayer, Track> tracks = Collections.synchronizedMap(new WeakHashMap<>());
+
+    static long sendMs() {
+        int v = Config.playerSendIntervalMs;
+        return v >= 20 ? v : SEND_MS_DEFAULT;
+    }
     private static final IdentityHashMap<Object, double[]> clocks = new IdentityHashMap<>();
     private static boolean sharing;
     private static volatile boolean failed;
@@ -88,7 +95,7 @@ public final class Players {
 
     // ---------------------------------------------------------------- owner side
 
-    /** Once per frame: our own players' positions go out SEND_MS apart while another player is near. */
+    /** Once per frame: our own players' positions go out sendMs() apart while another player is near. */
     static void frame(long ms) {
         if (!active() || !Engine.senderActive()) return;
         try {
@@ -97,10 +104,11 @@ public final class Players {
                 neighbor = otherPlayerNear();
             }
             if (!neighbor) return;
+            long sendMs = sendMs();
             for (int i = 0; i < IsoPlayer.players.length && i < lastForcedMs.length; i++) {
                 IsoPlayer p = IsoPlayer.players[i];
                 if (p == null || !p.isLocalPlayer() || p.isDead() || p.getVehicle() != null) continue;
-                if (ms - lastForcedMs[i] >= SEND_MS) {
+                if (ms - lastForcedMs[i] >= sendMs) {
                     lastForcedMs[i] = ms;
                     p.getNetworkCharacterAI().needToUpdate(); // the next PlayerPacket.set sends it (reliable, as vanilla's)
                 }

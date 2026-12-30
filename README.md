@@ -65,8 +65,9 @@ An admin can change them in a running game (Admin > Sandbox options); every clie
 | Option | Default | |
 |---|---|---|
 | Enable ZombieSync | on | off = vanilla zombie and player sync for everyone |
-| Smoothness mode | Balanced | Balanced: zombies ~0.2 s behind. Smooth: even smoother, 30–50 ms more. Realtime: the least delay, more prediction |
+| Smoothness mode | Balanced | Balanced: zombies ~0.2 s behind, a little prediction. Smooth: never predicts, 30–50 ms more. Realtime: the least delay, predicts about half the time on a 10 Hz server. Steady: a full relay gap plus a small margin; never predicts on a clean line, ~20 ms less than smooth |
 | Zombie send interval, ms | 50 | how often a player sends the zombies their game simulates while another player is near; 200 = vanilla |
+| Player send interval, ms | 100 | how often a player sends his own position while another player is near (20 = fastest); the zombies chasing a player share its clock, so this sets their delay too |
 | Zombie upload cap per player, KB/s | 256 | above it the interval grows back toward 200 ms (256 keeps 50 ms for ~250 zombies) |
 | Ride out lag spikes up to, ms | 1500 | how long a gap in the data zombies ride out by slowing down; after a longer one, one clean jump |
 | Draw players on the zombies' clock | on | players send their position 10 times a second while another player is near |
@@ -89,7 +90,7 @@ An admin can change them in a running game (Admin > Sandbox options); every clie
 
 **Personal: Options > Mods > ZombieSync MP** — only diagnostics: write stats to console.txt, stats interval.
 
-`%UserProfile%\Zomboid\ZombieSyncMP.properties` holds tuning values for testing (`minDelayMs`, `maxExtrapolationMs`, `idleTimeoutMs`, `correctionTimeMs`, `snapDistance`, `profile`, ...); normally nothing there needs editing (the server's values win over it).
+`%UserProfile%\Zomboid\ZombieSyncMP.properties` holds tuning values for testing (`minDelayMs`, `maxExtrapolationMs`, `idleTimeoutMs`, `correctionTimeMs`, `delayGrowRate`/`delayShrinkRate`/`delayRateAccel`, `maxSpeed`, `hermiteMaxDeviation`, `profile`, ...); normally nothing there needs editing (the server's values win over it).
 
 ## Is it working?
 `%UserProfile%\Zomboid\console.txt` has `[ZombieSync]` lines:

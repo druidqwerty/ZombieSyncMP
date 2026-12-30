@@ -1,7 +1,7 @@
 -- ZombieSync MP settings.
 --   server    the host's sandbox options, page ZombieSync MP (SandboxVars.ZombieSyncMP): Enabled, Mode,
---             SendIntervalMs, SendBudgetKBps, StallBufferMs, SyncPlayers, FollowAttacks, FixEating, and the re-sync
---             values (when a copy that is not where it should be is put there): SnapDistance, ResyncDistance,
+--             SendIntervalMs, PlayerSendIntervalMs, SendBudgetKBps, StallBufferMs, SyncPlayers, FollowAttacks, FixEating, and the
+--             re-sync values (when a copy that is not where it should be is put there): SnapDistance, ResyncDistance,
 --             StuckDistance, ResyncDelayMs, StillRadius, UndoJumpTiles, JumpErrorTiles, SendGapMs, FloorFixMs. The same
 --             for everyone; the host (or an admin in a running game, Admin > Sandbox options) changes them, the server
 --             sends them to every client, and this file applies them within 2 s (B42 has no Lua event for a sandbox
@@ -14,9 +14,9 @@
 -- (enabled, mode, use, sendIntervalMs, ... in Zomboid/Lua/ModOptions.ini) are not read by anything any more.
 if not PZAPI or not PZAPI.ModOptions then return end
 
-local MODES = { "balanced", "smooth", "realtime" }
-local ORDER = { "enabled", "mode", "sendBoost", "sendIntervalMs", "sendBudgetKBps", "maxDelayMs", "syncPlayers",
-    "followAttacks", "fixEating", "logStats", "statsIntervalSec",
+local MODES = { "balanced", "smooth", "realtime", "steady" }
+local ORDER = { "enabled", "mode", "sendBoost", "sendIntervalMs", "playerSendIntervalMs", "sendBudgetKBps", "maxDelayMs",
+    "syncPlayers", "followAttacks", "fixEating", "logStats", "statsIntervalSec",
     "snapDistance", "blockedDistance", "stuckDistance", "blockedMs", "stillRadius", "undoJumpTiles", "jumpErrorTiles",
     "sendGapMs", "floorFixMs" }
 
@@ -91,6 +91,7 @@ local function serverValues()
         -- 200 ms is vanilla's own rate: no boost needed
         sendBoost = sendIntervalMs < 200,
         sendIntervalMs = sendIntervalMs,
+        playerSendIntervalMs = clamp(sv.PlayerSendIntervalMs, 20, 200, 100),
         sendBudgetKBps = clamp(sv.SendBudgetKBps, 8, 4096, 256),
         stallBufferMs = clamp(sv.StallBufferMs, 300, 4000, 1500),
         syncPlayers = bool(sv.SyncPlayers, true),
@@ -111,6 +112,7 @@ local function globalValues()
         mode = javaGet("startup.mode") or "balanced",
         sendBoost = javaGet("startup.sendBoost") ~= "false",
         sendIntervalMs = startupNumber("sendIntervalMs", 50),
+        playerSendIntervalMs = startupNumber("playerSendIntervalMs", 100),
         sendBudgetKBps = startupNumber("sendBudgetKBps", 256),
         stallBufferMs = startupNumber("maxDelayMs", 1500),
         syncPlayers = javaGet("startup.syncPlayers") ~= "false",
@@ -143,6 +145,7 @@ local function applySettings(all)
         mode = g.mode,
         sendBoost = tostring(g.sendBoost),
         sendIntervalMs = intString(g.sendIntervalMs),
+        playerSendIntervalMs = intString(g.playerSendIntervalMs),
         sendBudgetKBps = intString(g.sendBudgetKBps),
         maxDelayMs = intString(g.stallBufferMs),
         syncPlayers = tostring(g.syncPlayers),
@@ -161,7 +164,8 @@ local function applySettings(all)
         end
     end
     local line = "[ZombieSync] settings (" .. source .. "): enabled=" .. v.enabled .. " mode=" .. v.mode
-        .. " sendIntervalMs=" .. v.sendIntervalMs .. " sendBudgetKBps=" .. v.sendBudgetKBps
+        .. " sendIntervalMs=" .. v.sendIntervalMs .. " playerSendIntervalMs=" .. v.playerSendIntervalMs
+        .. " sendBudgetKBps=" .. v.sendBudgetKBps
         .. " stallBufferMs=" .. v.maxDelayMs .. " syncPlayers=" .. v.syncPlayers .. " followAttacks=" .. v.followAttacks
         .. " fixEating=" .. v.fixEating .. " | personal: logStats=" .. v.logStats .. " statsIntervalSec=" .. v.statsIntervalSec
         .. " | resync: snapDistance=" .. v.snapDistance .. " blockedDistance=" .. v.blockedDistance
