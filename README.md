@@ -65,17 +65,32 @@ An admin can change them in a running game (Admin > Sandbox options); every clie
 | Option | Default | |
 |---|---|---|
 | Enable ZombieSync | on | off = vanilla zombie and player sync for everyone |
-| Smoothness mode | Balanced | Balanced: zombies ~0.2 s behind. Smooth: even smoother, 30–50 ms more. Realtime: the least delay, more prediction |
+| Smoothness mode | Balanced | Balanced: zombies ~0.2 s behind, a little prediction. Smooth: never predicts, 30–50 ms more. Realtime: the least delay, predicts about half the time on a 10 Hz server. Steady: a full relay gap plus a small margin; never predicts on a clean line, ~20 ms less than smooth |
 | Zombie send interval, ms | 50 | how often a player sends the zombies their game simulates while another player is near; 200 = vanilla |
+| Player send interval, ms | 100 | how often a player sends his own position while another player is near (20 = fastest); the zombies chasing a player share its clock, so this sets their delay too |
 | Zombie upload cap per player, KB/s | 256 | above it the interval grows back toward 200 ms (256 keeps 50 ms for ~250 zombies) |
 | Ride out lag spikes up to, ms | 1500 | how long a gap in the data zombies ride out by slowing down; after a longer one, one clean jump |
 | Draw players on the zombies' clock | on | players send their position 10 times a second while another player is near |
 | Attacks follow the simulating game | on | a remote zombie bites when (and as long as) it bites in its host's game |
 | Eating only when it eats in the simulating game | on | no more zombies "eating" a player who is standing |
 
+**Re-syncing a copy that is not where it should be** (a knocked-over zombie is held where its host's game has it; a player's copy that the game walked to the wrong side of a wall, a door or a floor is put back):
+
+| Option | Default | |
+|---|---|---|
+| Snap distance, tiles | 4 | a copy this far from its place is put there at once instead of pulled there over several frames |
+| Put a blocked copy on its place at, tiles | 0.5 | this far off its place for the resync delay (behind a wall, a door, a fence): put it on its place |
+| Put a stuck copy on its place at, tiles | 0.35 | not moved since we placed it and this far off for the resync delay (pressed into a corner the player stands on the other side of): put it on its place |
+| Resync delay, ms | 600 | how long either case has to last |
+| Counts as not moved within, tiles | 0.2 | "not moved" is judged from where we placed it last frame, not from the game's own nudges |
+| Undo a sudden jump of, tiles | 0.5 | the game teleports a copy when its path finding fails; a jump this big that went away from its place is undone, one that came closer is kept |
+| After a jump in the data, place at, tiles | 1.0 | the player's own data jumped and the copy is this far from the new place: put it there |
+| Player updates too sparse at, ms | 150 | updates further apart than this: the copy is left to the game's own sync until the stream is dense again |
+| Put a copy on the player's floor after, ms | 1000 | on another floor than the player this long: put it on its place on his floor (0 = off; stairs are the game's) |
+
 **Personal: Options > Mods > ZombieSync MP** — only diagnostics: write stats to console.txt, stats interval.
 
-`%UserProfile%\Zomboid\ZombieSyncMP.properties` holds tuning values for testing (`minDelayMs`, `maxExtrapolationMs`, `idleTimeoutMs`, `correctionTimeMs`, `snapDistance`, `profile`, ...); normally nothing there needs editing (the server's values win over it).
+`%UserProfile%\Zomboid\ZombieSyncMP.properties` holds tuning values for testing (`minDelayMs`, `maxExtrapolationMs`, `idleTimeoutMs`, `correctionTimeMs`, `delayGrowRate`/`delayShrinkRate`/`delayRateAccel`, `maxSpeed`, `hermiteMaxDeviation`, `profile`, ...); normally nothing there needs editing (the server's values win over it).
 
 ## Is it working?
 `%UserProfile%\Zomboid\console.txt` has `[ZombieSync]` lines:

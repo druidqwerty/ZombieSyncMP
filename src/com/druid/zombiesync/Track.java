@@ -58,6 +58,11 @@ final class Track {
     int floor;        // the owner's floor (z level) in the newest packet
     long blockedSince; // wall clock since the zombie could not reach its pose (a fence, a wall), 0 = not blocked
     float prevX = Float.NaN, prevY = Float.NaN; // where the zombie stood at the previous driven frame
+    // where the game left the character after the frame we placed it (postupdate exit); "it has not moved" means
+    // it is still this close to that spot, whatever the game's own mover did to it in between (see heldOffPose)
+    float placedX, placedY;
+    boolean hasPlaced;
+    long floorWrongSince; // wall clock since the character was on another floor than the owner's, 0 = same floor
     boolean facingLocal; // facing comes from the game (turning to a target our side picked), not the buffer
     long stampedMs;      // wall clock of the last packet that carried the owner's send time
     boolean driving;     // the buffer placed the character this frame
@@ -130,6 +135,8 @@ final class Track {
         mMode = -1;
         blockedSince = 0L;
         prevX = prevY = Float.NaN;
+        hasPlaced = false;
+        floorWrongSince = 0L;
         stampedMs = 0L;
         stampedRun = 0;
         stampShare = 0.5;

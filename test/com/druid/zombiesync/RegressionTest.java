@@ -40,7 +40,8 @@ public final class RegressionTest {
                 NetworkVariables.ZombieState.Thump,
                 NetworkVariables.ZombieState.WalkToward,
                 NetworkVariables.ZombieState.Lunge,
-                NetworkVariables.ZombieState.Attack
+                NetworkVariables.ZombieState.Attack,
+                NetworkVariables.ZombieState.OnGround // knocked over and lying still: driven (Engine.drivesPose gates it on realState)
         );
         check(Engine.isDrivableRealState(null), "null realState allowed");
         for (NetworkVariables.ZombieState st : NetworkVariables.ZombieState.values()) {
@@ -49,9 +50,8 @@ public final class RegressionTest {
             check(got == want, "isDrivableRealState(" + st + ") expected " + want + " got " + got);
         }
 
-        // Explicit spot checks for lying/dead/fakedead/hit/stagger/climb states
+        // Explicit spot checks for fakedead/hit/stagger/climb/eat/sit states: still left to vanilla
         for (NetworkVariables.ZombieState blocked : new NetworkVariables.ZombieState[]{
-                NetworkVariables.ZombieState.OnGround,
                 NetworkVariables.ZombieState.FallDown,
                 NetworkVariables.ZombieState.FakeDead,
                 NetworkVariables.ZombieState.FakeDeadAttack,
@@ -82,6 +82,29 @@ public final class RegressionTest {
         tr.ownerStateOk = false;
         tr.clear();
         check(!tr.ownerDead && tr.ownerStateOk, "Track.clear() resets ownerDead=false, ownerStateOk=true");
+
+        // 3b) the fourth mode, and the player send interval as a setting
+        String modeBefore = Config.mode;
+        check(Config.set("mode", "steady"), "mode=steady accepted");
+        check(Config.pct() == 0.9 && Config.kGap() == 1.0 && Config.marginMs() == 5.0, "steady = p90 + full gap + 5 ms");
+        check(!Config.set("mode", "warp"), "unknown mode rejected");
+        Config.mode = modeBefore;
+        int sendBefore = Config.playerSendIntervalMs;
+        check(Config.set("playerSendIntervalMs", "20") && Config.playerSendIntervalMs == 20 && Players.sendMs() == 20L,
+                "playerSendIntervalMs=20 applies to Players.sendMs()");
+        check(Config.set("playerSendIntervalMs", "5") && Config.playerSendIntervalMs == 20, "playerSendIntervalMs clamps at 20");
+        Config.playerSendIntervalMs = sendBefore;
+        check(Config.set("maxSpeed", "15") && Config.maxSpeed == 15.0, "maxSpeed settable");
+        Config.maxSpeed = 12.0;
+        for (String k : Config.keys()) {
+            check(Config.get(k) != null, "every KEYS entry has a value (properties file never writes key=null): " + k);
+        }
+        for (String k : new String[]{"delayGrowRate", "delayShrinkRate", "delayRateAccel", "unstampedAgeMs", "maxSpeed", "hermiteMaxDeviation",
+                "playerSendIntervalMs"}) {
+            boolean inKeys = false;
+            for (String key : Config.keys()) if (key.equals(k)) inKeys = true;
+            check(inKeys, "KEYS contains " + k + " (so the properties file loads and saves it)");
+        }
 
         // Verify simulated pkt.health <= 0 & non-drivable realState flags
         short deadHealth = 0;
